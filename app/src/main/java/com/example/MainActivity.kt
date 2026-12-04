@@ -104,6 +104,10 @@ private fun AuthenticatedLionDenSession(currentUserId: String) {
     val statusBanner by viewModel.statusBannerMessage.collectAsStateWithLifecycle()
     val activeEventModal by viewModel.activeEventModal.collectAsStateWithLifecycle()
     val activeNightEventModal by viewModel.activeNightEventModal.collectAsStateWithLifecycle()
+    val activeMiniGame by viewModel.activeMiniGame.collectAsStateWithLifecycle()
+    val showLuckyWheel by viewModel.showLuckyWheel.collectAsStateWithLifecycle()
+    val funSession by viewModel.funSession.collectAsStateWithLifecycle()
+    val statCelebration by viewModel.statCelebration.collectAsStateWithLifecycle()
 
     var showMatriculationPortal by rememberSaveable { mutableStateOf(false) }
 
@@ -186,7 +190,30 @@ private fun AuthenticatedLionDenSession(currentUserId: String) {
                     statusBanner = statusBanner,
                     activeEventModal = activeEventModal,
                     activeNightEventModal = activeNightEventModal,
+                    activeMiniGame = activeMiniGame,
+                    showLuckyWheel = showLuckyWheel,
+                    funSession = funSession,
+                    statCelebration = statCelebration,
                     onDismissBanner = viewModel::dismissBanner,
+                    onDismissStatCelebration = viewModel::dismissStatCelebration,
+                    onLaunchMiniGame = { gameType ->
+                        viewModel.launchMiniGame(activeCareer, gameType)
+                    },
+                    onCloseMiniGame = viewModel::closeMiniGame,
+                    onCompleteMiniGame = { reward, ordersServed ->
+                        viewModel.completeMiniGame(activeCareer, reward, ordersServed)
+                    },
+                    onResolveSwipeCard = { card, outcome ->
+                        viewModel.resolveSwipeCard(activeCareer, card, outcome)
+                    },
+                    onOpenLuckyWheel = { viewModel.openLuckyWheel(activeCareer) },
+                    onCloseLuckyWheel = viewModel::closeLuckyWheel,
+                    onCompleteLuckyWheel = { prize, wasFree ->
+                        viewModel.completeLuckyWheelSpin(activeCareer, prize, wasFree)
+                    },
+                    onClaimMission = { mission ->
+                        viewModel.claimMissionReward(activeCareer, mission)
+                    },
                     onTriggerShenanigan = { viewModel.triggerWeeklyShenanigan(activeCareer) },
                     onDismissShenanigan = viewModel::dismissEventModal,
                     onResolveShenanigan = { event, choice ->

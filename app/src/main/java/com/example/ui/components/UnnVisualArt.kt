@@ -162,7 +162,12 @@ fun StatMeterPill(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val progress = (value.toFloat() / maxValue.toFloat()).coerceIn(0f, 1f)
+    val targetProgress = (value.toFloat() / maxValue.toFloat()).coerceIn(0f, 1f)
+    val animatedProgress = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 450),
+        label = "stat_bar_$label"
+    ).value
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
@@ -188,7 +193,7 @@ fun StatMeterPill(
             }
             Spacer(modifier = Modifier.height(6.dp))
             LinearProgressIndicator(
-                progress = { progress },
+                progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)

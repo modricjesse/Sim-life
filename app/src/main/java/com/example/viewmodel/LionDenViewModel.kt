@@ -6,18 +6,27 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AcademicStanding
 import com.example.data.AfrobeatsTrack
 import com.example.data.AlumniRecord
+import com.example.data.CampusMiniGameType
 import com.example.data.CampusRelationshipNpc
 import com.example.data.CampusShenaniganEvent
 import com.example.data.CampusSocialEvent
+import com.example.data.CampusSwipeCard
+import com.example.data.FunSessionProgress
 import com.example.data.HostelNightEvent
 import com.example.data.HostelNightShenanigansGenerator
+import com.example.data.LionDenFunEngine
 import com.example.data.LionDenRepository
+import com.example.data.LuckyWheelSegment
+import com.example.data.MiniGameRewardResult
+import com.example.data.MissionProgressSnapshot
 import com.example.data.NpcRelationshipState
 import com.example.data.RelationshipType
 import com.example.data.ShenaniganChoice
 import com.example.data.SocialClique
+import com.example.data.StatCelebrationBanner
 import com.example.data.StudentCareer
 import com.example.data.StudentClub
+import com.example.data.SwipeChoiceOutcome
 import com.example.data.UiState
 import com.example.data.UnnAcademicSystem
 import com.example.data.UnnArchetypeOption
@@ -92,6 +101,18 @@ class LionDenViewModel(
     private val _activeNightEventModal = MutableStateFlow<HostelNightEvent?>(null)
     val activeNightEventModal: StateFlow<HostelNightEvent?> = _activeNightEventModal.asStateFlow()
 
+    private val _activeMiniGame = MutableStateFlow<CampusMiniGameType?>(null)
+    val activeMiniGame: StateFlow<CampusMiniGameType?> = _activeMiniGame.asStateFlow()
+
+    private val _showLuckyWheel = MutableStateFlow(false)
+    val showLuckyWheel: StateFlow<Boolean> = _showLuckyWheel.asStateFlow()
+
+    private val _funSession = MutableStateFlow(FunSessionProgress())
+    val funSession: StateFlow<FunSessionProgress> = _funSession.asStateFlow()
+
+    private val _statCelebration = MutableStateFlow<StatCelebrationBanner?>(null)
+    val statCelebration: StateFlow<StatCelebrationBanner?> = _statCelebration.asStateFlow()
+
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
@@ -101,6 +122,292 @@ class LionDenViewModel(
 
     fun dismissBanner() {
         _statusBannerMessage.value = null
+    }
+
+    fun dismissStatCelebration() {
+        _statCelebration.value = null
+    }
+
+    fun launchMiniGame(career: StudentCareer, gameType: CampusMiniGameType) {
+        if (career.isGraduated) {
+            _statusBannerMessage.value = "You have already graduated! Start a new career to replay the Arcade."
+            return
+        }
+        if (career.energy < gameType.energyCost.toLong()) {
+            _statusBannerMessage.value = "Need at least ${gameType.energyCost} Energy for ${gameType.title}! Rest at your hostel or eat Okpa."
+            return
+        }
+        _activeMiniGame.value = gameType
+    }
+
+    fun closeMiniGame() {
+        _activeMiniGame.value = null
+    }
+
+    fun completeMiniGame(career: StudentCareer, reward: MiniGameRewardResult, extraOrdersServed: Int = 0) {
+        _activeMiniGame.value = null
+        val updatedNaira = (career.naira + reward.nairaDelta).coerceAtLeast(0L)
+        val updatedEnergy = (career.energy + reward.energyDelta).coerceIn(0L, 100L)
+        val updatedSanity = (career.sanity + reward.sanityDelta).coerceIn(0L, 100L)
+        val updatedPrep = (career.academicPrep + reward.prepDelta).coerceIn(0L, 100L)
+        val updatedCred = (career.streetCred + reward.credDelta).coerceIn(0L, 100L)
+        val updatedClout = (career.politicalClout + reward.cloutDelta).coerceIn(0L, 100L)
+
+        // Apply course mastery boost if earned (e.g. CBT Exam Blitz or Shuttle Dash)
+        val courses = UnnAcademicSystem.decodeCourses(career.relationships, career.department, career.level, career.semester)
+        val updatedCourses = if (reward.courseMasteryBoost > 0) {
+            courses.map { c ->
+                if (c.isRegistered) c.copy(mastery = (c.mastery + reward.courseMasteryBoost).coerceAtMost(100)) else c
+            }
+        } else courses
+        val npcs = UnnSocialAndClubsData.parseNpcStates(career.relationships)
+        val clubs = UnnSocialAndClubsData.parseJoinedClubs(career.relationships)
+        val clique = UnnSocialAndClubsData.parseActiveClique(career.relationships)
+        val loc = UnnSocialAndClubsData.parseCurrentLocation(career.relationships)
+        val updatedMeta = buildRichMetadataList(updatedCourses, npcs, clubs, clique, loc)
+
+        val updatedBadges = if (reward.badgeAwarded != null && !career.badges.contains(reward.badgeAwarded)) {
+            (career.badges + reward.badgeAwarded).take(25)
+        } else career.badges
+
+        val updatedTier = UnnCampusCatalog.computeSocialTier(
+            cred = updatedCred,
+            clout = updatedClout,
+            cgpa = career.cgpa,
+            naira = updatedNaira,
+            sugOffice = career.sugOffice
+        )
+
+        val logEntry = "L${career.level} S${career.semester} W${career.week} [ARCADE - ${reward.gameType.title}]: ${reward.summaryText}"
+        val updatedCareer = career.copy(
+            naira = updatedNaira,
+            energy = updatedEnergy,
+            sanity = updatedSanity,
+            academicPrep = updatedPrep,
+            streetCred = updatedCred,
+            politicalClout = updatedClout,
+            socialTier = updatedTier,
+            relationships = updatedMeta,
+            badges = updatedBadges,
+            recentLogs = (listOf(logEntry) + career.recentLogs).take(30)
+        )
+
+        val prev = _funSession.value
+        _funSession.value = prev.copy(
+            miniGamesPlayed = prev.miniGamesPlayed + 1,
+            okpaOrdersServed = prev.okpaOrdersServed + extraOrdersServed,
+            bestCbtScore = if (reward.gameType == CampusMiniGameType.CBT_BLITZ) maxOf(prev.bestCbtScore, reward.score) else prev.bestCbtScore,
+            bestRhythmScore = if (reward.gameType == CampusMiniGameType.AFROBEATS_DROP) maxOf(prev.bestRhythmScore, reward.score) else prev.bestRhythmScore,
+            bestRunnerScore = if (reward.gameType == CampusMiniGameType.SHUTTLE_DASH) maxOf(prev.bestRunnerScore, reward.score) else prev.bestRunnerScore
+        )
+
+        _statCelebration.value = StatCelebrationBanner(
+            id = System.currentTimeMillis(),
+            headline = "${reward.gameType.emoji} ${reward.gameType.title} — Rank ${reward.rankGrade}!",
+            chips = LionDenFunEngine.buildStatChips(
+                nairaDelta = reward.nairaDelta,
+                energyDelta = reward.energyDelta,
+                sanityDelta = reward.sanityDelta,
+                prepDelta = reward.prepDelta,
+                credDelta = reward.credDelta,
+                cloutDelta = reward.cloutDelta
+            ),
+            streakCount = reward.maxCombo
+        )
+
+        saveCareerUpdate(updatedCareer, reward.summaryText)
+    }
+
+    fun resolveSwipeCard(career: StudentCareer, card: CampusSwipeCard, outcome: SwipeChoiceOutcome) {
+        if (career.isGraduated) return
+        if (outcome.nairaDelta < 0 && career.naira + outcome.nairaDelta < 0) {
+            _statusBannerMessage.value = "Need ₦${-outcome.nairaDelta} for '${outcome.actionLabel}'! Swipe the other way or hustle in Okpa Rush."
+            return
+        }
+
+        val weather = LionDenFunEngine.weatherForCareer(career.level, career.semester, career.week)
+        val prev = _funSession.value
+        val nextStreak = prev.swipeStreak + 1
+        val streakBonusCred = if (nextStreak >= 3) 2 else 0
+
+        val scaledNaira = if (outcome.nairaDelta > 0) (outcome.nairaDelta * weather.nairaMultiplier).roundToInt().toLong() else outcome.nairaDelta
+        val scaledPrep = if (outcome.prepDelta > 0) (outcome.prepDelta * weather.prepMultiplier).roundToInt() else outcome.prepDelta
+        val scaledCred = if (outcome.credDelta > 0) (outcome.credDelta * weather.credMultiplier).roundToInt() + streakBonusCred else outcome.credDelta + streakBonusCred
+        val scaledClout = if (outcome.cloutDelta > 0) (outcome.cloutDelta * weather.cloutMultiplier).roundToInt() else outcome.cloutDelta
+
+        val updatedNaira = (career.naira + scaledNaira).coerceAtLeast(0L)
+        val updatedEnergy = (career.energy + outcome.energyDelta).coerceIn(0L, 100L)
+        val updatedSanity = (career.sanity + outcome.sanityDelta).coerceIn(0L, 100L)
+        val updatedPrep = (career.academicPrep + scaledPrep).coerceIn(0L, 100L)
+        val updatedCred = (career.streetCred + scaledCred).coerceIn(0L, 100L)
+        val updatedClout = (career.politicalClout + scaledClout).coerceIn(0L, 100L)
+
+        val updatedBadges = if (outcome.badgeAwarded != null && !career.badges.contains(outcome.badgeAwarded)) {
+            (career.badges + outcome.badgeAwarded).take(25)
+        } else career.badges
+
+        val updatedTier = UnnCampusCatalog.computeSocialTier(
+            cred = updatedCred,
+            clout = updatedClout,
+            cgpa = career.cgpa,
+            naira = updatedNaira,
+            sugOffice = career.sugOffice
+        )
+
+        val logEntry = "L${career.level} S${career.semester} W${career.week} [PULSE - ${card.location}]: ${outcome.resultNarrative}"
+        val updatedCareer = career.copy(
+            naira = updatedNaira,
+            energy = updatedEnergy,
+            sanity = updatedSanity,
+            academicPrep = updatedPrep,
+            streetCred = updatedCred,
+            politicalClout = updatedClout,
+            socialTier = updatedTier,
+            badges = updatedBadges,
+            recentLogs = (listOf(logEntry) + career.recentLogs).take(30)
+        )
+
+        val newSwipedIds = (prev.swipedCardIds + card.id).let {
+            if (it.size >= LionDenFunEngine.swipeDeck.size) emptySet() else it
+        }
+        _funSession.value = prev.copy(
+            swipeStreak = nextStreak,
+            swipesCompleted = prev.swipesCompleted + 1,
+            swipedCardIds = newSwipedIds
+        )
+
+        _statCelebration.value = StatCelebrationBanner(
+            id = System.currentTimeMillis(),
+            headline = "${card.characterEmoji} ${outcome.stampText}: ${outcome.resultNarrative}",
+            chips = LionDenFunEngine.buildStatChips(
+                nairaDelta = scaledNaira,
+                energyDelta = outcome.energyDelta,
+                sanityDelta = outcome.sanityDelta,
+                prepDelta = scaledPrep,
+                credDelta = scaledCred,
+                cloutDelta = scaledClout
+            ),
+            streakCount = nextStreak
+        )
+
+        saveCareerUpdate(updatedCareer, outcome.resultNarrative)
+    }
+
+    fun openLuckyWheel(career: StudentCareer) {
+        if (career.isGraduated) return
+        val weekKey = "${career.level}_${career.semester}_${career.week}"
+        val session = _funSession.value
+        val spinsUsed = if (session.lastWheelWeekKey == weekKey) session.wheelSpinsThisWeek else 0
+        if (spinsUsed >= 1 && career.naira < 1000L) {
+            _statusBannerMessage.value = "Free weekly spin used! Need ₦1,000 for an extra spin — play Okpa Rush!"
+            return
+        }
+        _showLuckyWheel.value = true
+    }
+
+    fun closeLuckyWheel() {
+        _showLuckyWheel.value = false
+    }
+
+    fun completeLuckyWheelSpin(career: StudentCareer, prize: LuckyWheelSegment, wasFreeSpin: Boolean) {
+        _showLuckyWheel.value = false
+        val spinCost = if (wasFreeSpin) 0L else 1000L
+        val netNairaDelta = prize.nairaDelta - spinCost
+
+        val updatedNaira = (career.naira + netNairaDelta).coerceAtLeast(0L)
+        val updatedEnergy = (career.energy + prize.energyDelta).coerceIn(0L, 100L)
+        val updatedSanity = (career.sanity + prize.sanityDelta).coerceIn(0L, 100L)
+        val updatedPrep = (career.academicPrep + prize.prepDelta).coerceIn(0L, 100L)
+        val updatedCred = (career.streetCred + prize.credDelta).coerceIn(0L, 100L)
+        val updatedClout = (career.politicalClout + prize.cloutDelta).coerceIn(0L, 100L)
+        val updatedBadges = if (prize.badgeAwarded != null && !career.badges.contains(prize.badgeAwarded)) {
+            (career.badges + prize.badgeAwarded).take(25)
+        } else career.badges
+        val updatedTier = UnnCampusCatalog.computeSocialTier(
+            cred = updatedCred,
+            clout = updatedClout,
+            cgpa = career.cgpa,
+            naira = updatedNaira,
+            sugOffice = career.sugOffice
+        )
+
+        val weekKey = "${career.level}_${career.semester}_${career.week}"
+        val prev = _funSession.value
+        val nextSpins = if (prev.lastWheelWeekKey == weekKey) prev.wheelSpinsThisWeek + 1 else 1
+        _funSession.value = prev.copy(
+            wheelSpinsThisWeek = nextSpins,
+            lastWheelWeekKey = weekKey
+        )
+
+        val logEntry = "L${career.level} S${career.semester} W${career.week} [LUCKY WHEEL - ${prize.shortLabel}]: ${prize.narrative}"
+        val updatedCareer = career.copy(
+            naira = updatedNaira,
+            energy = updatedEnergy,
+            sanity = updatedSanity,
+            academicPrep = updatedPrep,
+            streetCred = updatedCred,
+            politicalClout = updatedClout,
+            socialTier = updatedTier,
+            badges = updatedBadges,
+            recentLogs = (listOf(logEntry) + career.recentLogs).take(30)
+        )
+
+        _statCelebration.value = StatCelebrationBanner(
+            id = System.currentTimeMillis(),
+            headline = "${prize.emoji} Lucky Wheel: ${prize.shortLabel}!",
+            chips = LionDenFunEngine.buildStatChips(
+                nairaDelta = netNairaDelta,
+                energyDelta = prize.energyDelta,
+                sanityDelta = prize.sanityDelta,
+                prepDelta = prize.prepDelta,
+                credDelta = prize.credDelta,
+                cloutDelta = prize.cloutDelta
+            )
+        )
+
+        saveCareerUpdate(updatedCareer, prize.narrative)
+    }
+
+    fun claimMissionReward(career: StudentCareer, snapshot: MissionProgressSnapshot) {
+        if (!snapshot.canClaim || career.isGraduated) return
+        val mission = snapshot.mission
+        val updatedNaira = career.naira + mission.rewardNaira
+        val updatedCred = (career.streetCred + mission.rewardCred).coerceIn(0L, 100L)
+        val updatedClout = (career.politicalClout + mission.rewardClout).coerceIn(0L, 100L)
+        val updatedSanity = (career.sanity + mission.rewardSanity).coerceIn(0L, 100L)
+        val updatedTier = UnnCampusCatalog.computeSocialTier(
+            cred = updatedCred,
+            clout = updatedClout,
+            cgpa = career.cgpa,
+            naira = updatedNaira,
+            sugOffice = career.sugOffice
+        )
+
+        val prev = _funSession.value
+        _funSession.value = prev.copy(claimedMissionIds = prev.claimedMissionIds + mission.id)
+
+        val logEntry = "L${career.level} S${career.semester} W${career.week} [MISSION COMPLETE]: ${mission.title} (+₦${mission.rewardNaira}, +${mission.rewardCred} Cred, +${mission.rewardClout} Clout)!"
+        val updatedCareer = career.copy(
+            naira = updatedNaira,
+            streetCred = updatedCred,
+            politicalClout = updatedClout,
+            sanity = updatedSanity,
+            socialTier = updatedTier,
+            recentLogs = (listOf(logEntry) + career.recentLogs).take(30)
+        )
+
+        _statCelebration.value = StatCelebrationBanner(
+            id = System.currentTimeMillis(),
+            headline = "🏆 Mission Claimed: ${mission.title}!",
+            chips = LionDenFunEngine.buildStatChips(
+                nairaDelta = mission.rewardNaira,
+                sanityDelta = mission.rewardSanity,
+                credDelta = mission.rewardCred,
+                cloutDelta = mission.rewardClout
+            )
+        )
+
+        saveCareerUpdate(updatedCareer, "Claimed ${mission.title} reward (+₦${mission.rewardNaira})!")
     }
 
     fun triggerWeeklyShenanigan(career: StudentCareer) {

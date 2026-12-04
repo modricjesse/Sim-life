@@ -72,15 +72,24 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AcademicStanding
 import com.example.data.AfrobeatsTrack
 import com.example.data.AlumniRecord
+import com.example.data.CampusMiniGameType
 import com.example.data.CampusShenaniganEvent
 import com.example.data.CampusSocialEvent
+import com.example.data.CampusSwipeCard
+import com.example.data.FunSessionProgress
 import com.example.data.HostelNightEvent
 import com.example.data.HostelNightShenanigansGenerator
+import com.example.data.LionDenFunEngine
+import com.example.data.LuckyWheelSegment
+import com.example.data.MiniGameRewardResult
+import com.example.data.MissionProgressSnapshot
 import com.example.data.NpcRelationshipState
 import com.example.data.ShenaniganChoice
 import com.example.data.SocialClique
+import com.example.data.StatCelebrationBanner
 import com.example.data.StudentCareer
 import com.example.data.StudentClub
+import com.example.data.SwipeChoiceOutcome
 import com.example.data.UnnAcademicSystem
 import com.example.data.UnnCampusCatalog
 import com.example.data.UnnCourseProgress
@@ -92,10 +101,17 @@ import com.example.data.UnnShenanigansEngine
 import com.example.data.UnnShopItem
 import com.example.data.UnnSocialAndClubsData
 import com.example.data.UnnSpotAction
+import com.example.ui.components.BreakingLionGistTicker
+import com.example.ui.components.CampusArcadeLauncherCard
+import com.example.ui.components.CampusArcadeMiniGameDialog
+import com.example.ui.components.CampusPulseSwipeDeckCard
 import com.example.ui.components.InteractiveUnnMapTabContent
 import com.example.ui.components.LionFmAfrobeatsDeckCard
+import com.example.ui.components.LivingCampusHeroCard
+import com.example.ui.components.OdimLuckyWheelDialog
+import com.example.ui.components.StatCelebrationOverlayBar
 import com.example.ui.components.StatMeterPill
-import com.example.ui.components.UnnCampusHeroBanner
+import com.example.ui.components.WeeklyLionMissionsCard
 import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.CloutCyan
 import com.example.ui.theme.LionGold
@@ -121,7 +137,20 @@ fun LionDenGameScreen(
     statusBanner: String?,
     activeEventModal: CampusShenaniganEvent?,
     activeNightEventModal: HostelNightEvent? = null,
+    activeMiniGame: CampusMiniGameType? = null,
+    showLuckyWheel: Boolean = false,
+    funSession: FunSessionProgress = FunSessionProgress(),
+    statCelebration: StatCelebrationBanner? = null,
     onDismissBanner: () -> Unit,
+    onDismissStatCelebration: () -> Unit = {},
+    onLaunchMiniGame: (CampusMiniGameType) -> Unit = {},
+    onCloseMiniGame: () -> Unit = {},
+    onCompleteMiniGame: (MiniGameRewardResult, Int) -> Unit = { _, _ -> },
+    onResolveSwipeCard: (CampusSwipeCard, SwipeChoiceOutcome) -> Unit = { _, _ -> },
+    onOpenLuckyWheel: () -> Unit = {},
+    onCloseLuckyWheel: () -> Unit = {},
+    onCompleteLuckyWheel: (LuckyWheelSegment, Boolean) -> Unit = { _, _ -> },
+    onClaimMission: (MissionProgressSnapshot) -> Unit = {},
     onTriggerShenanigan: () -> Unit,
     onDismissShenanigan: () -> Unit,
     onResolveShenanigan: (CampusShenaniganEvent, ShenaniganChoice) -> Unit,
@@ -167,12 +196,31 @@ fun LionDenGameScreen(
     val currentLocationId = remember(career.relationships) {
         UnnSocialAndClubsData.parseCurrentLocation(career.relationships)
     }
+    val currentWeather = remember(career.level, career.semester, career.week) {
+        LionDenFunEngine.weatherForCareer(career.level, career.semester, career.week)
+    }
+    val weekKey = "${career.level}_${career.semester}_${career.week}"
+    val spinsRemainingThisWeek = if (funSession.lastWheelWeekKey == weekKey && funSession.wheelSpinsThisWeek >= 1) 0 else 1
 
     if (currentTab != LionDenTab.DEN_HUB) {
         BackHandler { currentTab = LionDenTab.DEN_HUB }
     }
 
-    if (activeEventModal != null) {
+    if (activeMiniGame != null) {
+        CampusArcadeMiniGameDialog(
+            gameType = activeMiniGame,
+            weather = currentWeather,
+            inventory = career.inventory,
+            onClose = onCloseMiniGame,
+            onCompleteWithReward = onCompleteMiniGame
+        )
+    } else if (showLuckyWheel) {
+        OdimLuckyWheelDialog(
+            isFreeSpin = spinsRemainingThisWeek > 0,
+            onDismiss = onCloseLuckyWheel,
+            onSpinCompleted = onCompleteLuckyWheel
+        )
+    } else if (activeEventModal != null) {
         ShenaniganDilemmaDialog(
             event = activeEventModal,
             onDismiss = onDismissShenanigan,
@@ -274,6 +322,14 @@ fun LionDenGameScreen(
                 LionDenTab.DEN_HUB -> DenHubTabContent(
                     career = career,
                     activeClique = activeClique,
+                    funSession = funSession,
+                    statCelebration = statCelebration,
+                    spinsRemainingThisWeek = spinsRemainingThisWeek,
+                    onDismissStatCelebration = onDismissStatCelebration,
+                    onLaunchMiniGame = onLaunchMiniGame,
+                    onOpenLuckyWheel = onOpenLuckyWheel,
+                    onResolveSwipeCard = onResolveSwipeCard,
+                    onClaimMission = onClaimMission,
                     onTriggerShenanigan = onTriggerShenanigan,
                     onTriggerHostelNightRest = onTriggerHostelNightRest,
                     onVibeToAfrobeatsTrack = onVibeToAfrobeatsTrack,
@@ -470,6 +526,14 @@ private fun StudentIdHeaderBar(
 private fun DenHubTabContent(
     career: StudentCareer,
     activeClique: String,
+    funSession: FunSessionProgress,
+    statCelebration: StatCelebrationBanner?,
+    spinsRemainingThisWeek: Int,
+    onDismissStatCelebration: () -> Unit,
+    onLaunchMiniGame: (CampusMiniGameType) -> Unit,
+    onOpenLuckyWheel: () -> Unit,
+    onResolveSwipeCard: (CampusSwipeCard, SwipeChoiceOutcome) -> Unit,
+    onClaimMission: (MissionProgressSnapshot) -> Unit,
     onTriggerShenanigan: () -> Unit,
     onTriggerHostelNightRest: () -> Unit,
     onVibeToAfrobeatsTrack: (AfrobeatsTrack) -> Unit,
@@ -482,18 +546,76 @@ private fun DenHubTabContent(
     val hostelRiskSummary = remember(career.hostel) {
         HostelNightShenanigansGenerator.hostelRiskProfileSummary(career.hostel)
     }
+    val weather = remember(career.level, career.semester, career.week) {
+        LionDenFunEngine.weatherForCareer(career.level, career.semester, career.week)
+    }
+    val gistHeadlines = remember(career.cgpa, career.naira, career.sugOffice, weather, funSession.swipeStreak) {
+        LionDenFunEngine.generateBreakingGistHeadlines(career, weather, funSession.swipeStreak)
+    }
+    val currentSwipeCard = remember(funSession.swipedCardIds, funSession.swipesCompleted, career.week) {
+        LionDenFunEngine.nextSwipeCard(funSession.swipedCardIds, funSession.swipesCompleted + career.week.toInt())
+    }
+    val missions = remember(career.streetCred, career.politicalClout, funSession) {
+        LionDenFunEngine.computeMissions(career, funSession)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // 1. Living Animated UNN Student Avatar + Dynamic Campus Weather Hero
         item {
-            UnnCampusHeroBanner(
-                title = "CGPA: ${String.format("%.2f", career.cgpa)} / 5.00",
-                subtitle = "${career.socialTier} • Clique: $activeClique • Cred: ${career.streetCred}/100",
-                badgeText = if (career.isGraduated) "CONVOCATION HALL OF FAME"
-                else "${career.campus.uppercase()} CAMPUS • WEEK ${career.week} OF 8"
+            LivingCampusHeroCard(
+                career = career,
+                activeClique = activeClique,
+                weather = weather,
+                swipeStreak = funSession.swipeStreak
+            )
+        }
+
+        // 2. Breaking Lion Gist 91.1 Live Ticker
+        item {
+            BreakingLionGistTicker(headlines = gistHeadlines)
+        }
+
+        // 3. Juicy Floating Stat Delta Celebration Bar (appears on swipes, mini-game wins, wheel spins & missions!)
+        if (statCelebration != null) {
+            item {
+                StatCelebrationOverlayBar(
+                    celebration = statCelebration,
+                    onDismiss = onDismissStatCelebration
+                )
+            }
+        }
+
+        // 4. PLAYABLE CAMPUS ARCADE (4 Interactive Mini-Games + Odim Lucky Wheel!)
+        item {
+            CampusArcadeLauncherCard(
+                enabled = !career.isGraduated,
+                spinsRemainingThisWeek = spinsRemainingThisWeek,
+                onLaunchMiniGame = onLaunchMiniGame,
+                onOpenLuckyWheel = onOpenLuckyWheel
+            )
+        }
+
+        // 5. REIGNS-STYLE SWIPEABLE CAMPUS PULSE DILEMMA DECK
+        item {
+            CampusPulseSwipeDeckCard(
+                card = currentSwipeCard,
+                swipeStreak = funSession.swipeStreak,
+                enabled = !career.isGraduated,
+                onChooseLeft = { card -> onResolveSwipeCard(card, card.leftChoice) },
+                onChooseRight = { card -> onResolveSwipeCard(card, card.rightChoice) }
+            )
+        }
+
+        // 6. WEEKLY LION BUCKET-LIST MISSIONS
+        item {
+            WeeklyLionMissionsCard(
+                missions = missions,
+                enabled = !career.isGraduated,
+                onClaimMission = onClaimMission
             )
         }
 
