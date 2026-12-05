@@ -244,7 +244,7 @@ export const WEATHERS: Record<WeatherId, WeatherDefinition> = {
 };
 
 export const BREAKING_GIST_HEADLINES: string[] = [
-  'LION FM 91.1: Fresh batch of hot Okpa just landed at SUB Pavilion — queues stretching past the roundabout.',
+  'SUB PAVILION: Fresh batch of hot Okpa just landed — queues stretching past the roundabout.',
   'SUG BULLETIN: Solar streetlights restored along Alvan to Freedom Square walkway.',
   'MARANATHA CBT: GS 101 surprise mock quiz opens Friday — Efiko squad already reserving front seats.',
   'ODIM MARKET ALERT: Rechargeable fan prices dipped 10% ahead of mid-semester heatwave.',

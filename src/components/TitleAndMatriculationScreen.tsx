@@ -8,7 +8,7 @@ import {
   HOSTELS,
 } from '../game/campusCatalog';
 import { StudentState } from '../game/lionDenEngine';
-import titleBgImg from '../assets/images/unn_campus_title_bg_1796465264772.jpg';
+import titleBgImg from '../assets/images/unn_campus_title_bg_1796484866140.jpg';
 
 interface TitleAndMatriculationScreenProps {
   savedStudent: StudentState | null;
@@ -28,7 +28,7 @@ export const TitleAndMatriculationScreen: React.FC<TitleAndMatriculationScreenPr
   onStartNew,
 }) => {
   const [showCustomize, setShowCustomize] = useState(false);
-  const [name, setName] = useState('Chidi Okafor');
+  const [name, setName] = useState('Amaka Okafor');
   const [campus, setCampus] = useState<CampusId>('nsukka');
   const [department, setDepartment] = useState(DEPARTMENTS[0]);
   const [hostel, setHostel] = useState(HOSTELS[0]);
