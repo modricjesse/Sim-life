@@ -26,6 +26,7 @@ interface DenHubViewProps {
 const ARCADE_GAMES: {
   id: MiniGameId;
   title: string;
+  ctaLabel: string;
   rewardHint: string;
   description: string;
   accent: string;
@@ -33,6 +34,7 @@ const ARCADE_GAMES: {
   {
     id: 'cbt_blitz',
     title: 'CBT Exam Blitz',
+    ctaLabel: 'Play CBT Blitz',
     rewardHint: 'CGPA · Academics',
     description: '25-second rapid-fire UNN & GS quiz with streak multipliers and 50/50 lifeline.',
     accent: '#34D399',
@@ -40,6 +42,7 @@ const ARCADE_GAMES: {
   {
     id: 'okpa_rush',
     title: 'Okpa & Shawarma Rush',
+    ctaLabel: 'Play Okpa Rush',
     rewardHint: 'Naira · Energy',
     description: 'Serve hungry SUB Pavilion students before their patience bars run dry.',
     accent: '#E5B94C',
@@ -47,6 +50,7 @@ const ARCADE_GAMES: {
   {
     id: 'afrobeats_drop',
     title: 'Afrobeats Rhythm Drop',
+    ctaLabel: 'Play Rhythm Drop',
     rewardHint: 'Hype · SUG Votes',
     description: 'Hit 4-lane synth percussion beats synced to Lion FM 91.1 campus grooves.',
     accent: '#38BDF8',
@@ -54,6 +58,7 @@ const ARCADE_GAMES: {
   {
     id: 'shuttle_dash',
     title: 'Campus Shuttle Dash',
+    ctaLabel: 'Play Shuttle Dash',
     rewardHint: 'Naira · Hype',
     description: 'Weave across 3 Nsukka road lanes dodging shuttles & porters while grabbing Okpa.',
     accent: '#E05A3F',
@@ -367,7 +372,7 @@ export const DenHubView: React.FC<DenHubViewProps> = ({
                       onClick={() => onLaunchArcade(game.id)}
                       className="w-full py-2 rounded-lg bg-[#133325] border border-[#E5B94C]/30 text-[#F7F3E9] text-sm font-semibold hover:bg-[#E5B94C] hover:text-[#071811] transition-colors cursor-pointer"
                     >
-                      Play {game.title.split(' ')[0]}
+                      {game.ctaLabel}
                     </button>
                   </div>
                 );
