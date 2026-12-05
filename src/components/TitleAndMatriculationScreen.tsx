@@ -8,7 +8,7 @@ import {
   HOSTELS,
 } from '../game/campusCatalog';
 import { StudentState } from '../game/lionDenEngine';
-import titleBgImg from '../assets/images/unn_campus_title_bg_1796484866140.jpg';
+import { TITLE_CAMPUS_BG_SRC as titleBgImg } from '../assets/campusArt';
 
 interface TitleAndMatriculationScreenProps {
   savedStudent: StudentState | null;

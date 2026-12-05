@@ -6,7 +6,7 @@ import {
   RADIO_TRACKS,
 } from '../game/campusCatalog';
 import { StudentState, WEEKS_PER_SEMESTER } from '../game/lionDenEngine';
-import odimSceneImg from '../assets/images/odim_market_scene_1796484870747.jpg';
+import { ODIM_MARKET_SCENE_SRC as odimSceneImg } from '../assets/campusArt';
 
 /* ============================================================================
  * 1. INTERACTIVE UNN NSUKKA CAMPUS MAP VIEW

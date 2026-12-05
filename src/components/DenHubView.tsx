@@ -11,7 +11,7 @@ import {
   WEEKS_PER_SEMESTER,
   canSpinLuckyWheel,
 } from '../game/lionDenEngine';
-import avatarImg from '../assets/images/lion_student_avatar_1796484867168.jpg';
+import { STUDENT_AVATAR_SRC as avatarImg } from '../assets/campusArt';
 
 interface DenHubViewProps {
   student: StudentState;
